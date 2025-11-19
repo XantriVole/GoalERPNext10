@@ -20,7 +20,9 @@ export default function HR() {
   const queryClient = useQueryClient();
   const [isWorkerDialogOpen, setIsWorkerDialogOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [activeTab, setActiveTab] = useState("workers");
+  const [activeTab, setActiveTab] = useState("timesheet");
+  const [isTaskDialogOpen, setIsTaskDialogOpen] = useState(false);
+  const [newTask, setNewTask] = useState({ name: "", description: "", estimatedHours: "" });
   
   // Pointage state
   const currentDate = new Date();
@@ -29,6 +31,51 @@ export default function HR() {
   const [chantier, setChantier] = useState("Chantier 1");
   const [pointeur, setPointeur] = useState("Mohamed");
   const [timesheetData, setTimesheetData] = useState<Record<number, Record<number, string>>>({});
+  
+  // Timesheet entries state - professional tracking
+  const [timesheetEntries, setTimesheetEntries] = useState<Array<{
+    id: number;
+    workerId: number;
+    workerName: string;
+    date: string;
+    taskName: string;
+    hoursWorked: number;
+    description: string;
+    status: 'pending' | 'approved' | 'rejected';
+  }>>([]);
+  
+  const [availableTasks, setAvailableTasks] = useState<Array<{
+    id: number;
+    name: string;
+    description: string;
+    estimatedHours: number;
+  }>>([
+    { id: 1, name: "Construction", description: "General construction work", estimatedHours: 8 },
+    { id: 2, name: "Plumbing", description: "Plumbing installation and repair", estimatedHours: 6 },
+    { id: 3, name: "Electrical", description: "Electrical work", estimatedHours: 7 },
+    { id: 4, name: "Painting", description: "Interior and exterior painting", estimatedHours: 8 },
+    { id: 5, name: "Carpentry", description: "Wood working and installation", estimatedHours: 7 },
+  ]);
+  
+  const [newEntry, setNewEntry] = useState({
+    workerId: "",
+    date: new Date().toISOString().split('T')[0],
+    taskName: "",
+    hoursWorked: "",
+    description: ""
+  });
+
+  // Helper functions
+  const isWeekend = (day: number) => {
+    const date = new Date(parseInt(selectedYear), parseInt(selectedMonth) - 1, day);
+    const dayOfWeek = date.getDay();
+    return dayOfWeek === 0 || dayOfWeek === 6; // Sunday or Saturday
+  };
+
+  const getDayName = (day: number) => {
+    const date = new Date(parseInt(selectedYear), parseInt(selectedMonth) - 1, day);
+    return date.toLocaleDateString('fr-FR', { weekday: 'short' }).toUpperCase();
+  };
 
   // Fetch workers
   const { data: workers = [], isLoading: workersLoading } = useQuery({
@@ -171,20 +218,7 @@ export default function HR() {
   const daysInMonth = new Date(parseInt(selectedYear), parseInt(selectedMonth), 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
   
-  const getDayOfWeek = (day: number) => {
-    const date = new Date(parseInt(selectedYear), parseInt(selectedMonth) - 1, day);
-    return date.getDay(); // 0 = Sunday, 6 = Saturday
-  };
-  
-  const isWeekend = (day: number) => {
-    const dayOfWeek = getDayOfWeek(day);
-    return dayOfWeek === 0 || dayOfWeek === 6;
-  };
-  
-  const getDayName = (day: number) => {
-    const date = new Date(parseInt(selectedYear), parseInt(selectedMonth) - 1, day);
-    return date.toLocaleDateString('fr-FR', { weekday: 'short' }).toUpperCase();
-  };
+
 
   useEffect(() => {
     const initialData: Record<number, Record<number, string>> = {};
@@ -235,6 +269,90 @@ export default function HR() {
       title: "Sauvegardé",
       description: "Les données de pointage ont été enregistrées avec succès",
     });
+  };
+  
+  // Add timesheet entry
+  const handleAddTimesheetEntry = () => {
+    if (!newEntry.workerId || !newEntry.taskName || !newEntry.hoursWorked) {
+      toast({
+        title: "Error",
+        description: "Please fill all required fields",
+        variant: "destructive"
+      });
+      return;
+    }
+    
+    const worker = displayWorkers.find((w: any) => w.id === parseInt(newEntry.workerId));
+    if (!worker) return;
+    
+    const entry = {
+      id: Date.now(),
+      workerId: parseInt(newEntry.workerId),
+      workerName: `${worker.firstName} ${worker.lastName}`,
+      date: newEntry.date,
+      taskName: newEntry.taskName,
+      hoursWorked: parseFloat(newEntry.hoursWorked),
+      description: newEntry.description,
+      status: 'pending' as const
+    };
+    
+    setTimesheetEntries([...timesheetEntries, entry]);
+    setNewEntry({
+      workerId: "",
+      date: new Date().toISOString().split('T')[0],
+      taskName: "",
+      hoursWorked: "",
+      description: ""
+    });
+    
+    toast({
+      title: "Success",
+      description: "Timesheet entry added successfully"
+    });
+  };
+  
+  // Add new task
+  const handleAddTask = () => {
+    if (!newTask.name || !newTask.estimatedHours) {
+      toast({
+        title: "Error",
+        description: "Task name and estimated hours are required",
+        variant: "destructive"
+      });
+      return;
+    }
+    
+    const task = {
+      id: Date.now(),
+      name: newTask.name,
+      description: newTask.description,
+      estimatedHours: parseFloat(newTask.estimatedHours)
+    };
+    
+    setAvailableTasks([...availableTasks, task]);
+    setNewTask({ name: "", description: "", estimatedHours: "" });
+    setIsTaskDialogOpen(false);
+    
+    toast({
+      title: "Success",
+      description: "Task added successfully"
+    });
+  };
+  
+  // Delete timesheet entry
+  const handleDeleteEntry = (id: number) => {
+    setTimesheetEntries(timesheetEntries.filter(e => e.id !== id));
+    toast({
+      title: "Deleted",
+      description: "Entry removed successfully"
+    });
+  };
+  
+  // Update entry status
+  const handleUpdateStatus = (id: number, status: 'pending' | 'approved' | 'rejected') => {
+    setTimesheetEntries(timesheetEntries.map(e => 
+      e.id === id ? { ...e, status } : e
+    ));
   };
 
   return (
@@ -308,11 +426,23 @@ export default function HR() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="workers">{t('hr.workers')}</TabsTrigger>
-          <TabsTrigger value="attendance">{t('hr.attendance')}</TabsTrigger>
-          <TabsTrigger value="pointage">{t('hr.pointage')}</TabsTrigger>
-          <TabsTrigger value="payroll">{t('hr.payroll')}</TabsTrigger>
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="workers" className="data-[state=active]:bg-blue-500 data-[state=active]:text-white">
+            <Users className="h-4 w-4 mr-2" />
+            Workers
+          </TabsTrigger>
+          <TabsTrigger value="attendance" className="data-[state=active]:bg-green-500 data-[state=active]:text-white">
+            <ClipboardList className="h-4 w-4 mr-2" />
+            Attendance
+          </TabsTrigger>
+          <TabsTrigger value="timesheet" className="data-[state=active]:bg-purple-500 data-[state=active]:text-white">
+            <Clock className="h-4 w-4 mr-2" />
+            Timesheet
+          </TabsTrigger>
+          <TabsTrigger value="payroll" className="data-[state=active]:bg-red-500 data-[state=active]:text-white">
+            <DollarSign className="h-4 w-4 mr-2" />
+            Payroll
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="workers" className="space-y-4">
@@ -783,6 +913,339 @@ export default function HR() {
 
           <div className="text-sm text-muted-foreground">
             * Saisissez 1 pour jour complet, 0.5 pour demi-journée
+          </div>
+        </TabsContent>
+
+        <TabsContent value="timesheet" className="space-y-6" id="professional-timesheet-tab">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <Card className="lg:col-span-2 border-2">
+              <CardHeader className="bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950 dark:to-indigo-950">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-2xl flex items-center gap-2">
+                      <Clock className="h-6 w-6 text-purple-600" />
+                      Professional Timesheet
+                    </CardTitle>
+                    <CardDescription className="mt-1">
+                      Track work hours and tasks for each worker
+                    </CardDescription>
+                  </div>
+                  <Dialog open={isTaskDialogOpen} onOpenChange={setIsTaskDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" className="gap-2">
+                        <Plus className="h-4 w-4" />
+                        Add Task
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Add New Task</DialogTitle>
+                        <DialogDescription>Create a new task that can be assigned to workers</DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4">
+                        <div>
+                          <Label htmlFor="task-name">Task Name *</Label>
+                          <Input
+                            id="task-name"
+                            placeholder="e.g., Foundation Work"
+                            value={newTask.name}
+                            onChange={(e) => setNewTask({ ...newTask, name: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="task-desc">Description</Label>
+                          <Input
+                            id="task-desc"
+                            placeholder="Task description"
+                            value={newTask.description}
+                            onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="task-hours">Estimated Hours *</Label>
+                          <Input
+                            id="task-hours"
+                            type="number"
+                            step="0.5"
+                            placeholder="8"
+                            value={newTask.estimatedHours}
+                            onChange={(e) => setNewTask({ ...newTask, estimatedHours: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsTaskDialogOpen(false)}>
+                          Cancel
+                        </Button>
+                        <Button onClick={handleAddTask}>
+                          Add Task
+                        </Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+                </div>
+              </CardHeader>
+              <CardContent className="p-6">
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="worker-select">Worker *</Label>
+                      <Select value={newEntry.workerId} onValueChange={(val) => setNewEntry({ ...newEntry, workerId: val })}>
+                        <SelectTrigger id="worker-select">
+                          <SelectValue placeholder="Select worker" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {displayWorkers.map((worker: any) => (
+                            <SelectItem key={worker.id} value={worker.id.toString()}>
+                              {worker.firstName} {worker.lastName} - {worker.jobPosition?.nameFr}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="date-select">Date *</Label>
+                      <Input
+                        id="date-select"
+                        type="date"
+                        value={newEntry.date}
+                        onChange={(e) => setNewEntry({ ...newEntry, date: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="task-select">Task *</Label>
+                      <Select value={newEntry.taskName} onValueChange={(val) => setNewEntry({ ...newEntry, taskName: val })}>
+                        <SelectTrigger id="task-select">
+                          <SelectValue placeholder="Select task" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableTasks.map((task) => (
+                            <SelectItem key={task.id} value={task.name}>
+                              {task.name} ({task.estimatedHours}h)
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="hours-input">Hours Worked *</Label>
+                      <Input
+                        id="hours-input"
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max="24"
+                        placeholder="8"
+                        value={newEntry.hoursWorked}
+                        onChange={(e) => setNewEntry({ ...newEntry, hoursWorked: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <Label htmlFor="description-input">Work Description</Label>
+                    <Input
+                      id="description-input"
+                      placeholder="Describe the work done..."
+                      value={newEntry.description}
+                      onChange={(e) => setNewEntry({ ...newEntry, description: e.target.value })}
+                    />
+                  </div>
+                  
+                  <Button onClick={handleAddTimesheetEntry} className="w-full bg-purple-600 hover:bg-purple-700">
+                    <Plus className="mr-2 h-4 w-4" />
+                    Add Timesheet Entry
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-2">
+              <CardHeader className="bg-gradient-to-r from-indigo-50 to-blue-50 dark:from-indigo-950 dark:to-blue-950">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-indigo-600" />
+                  Available Tasks
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-4">
+                <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                  {availableTasks.map((task) => (
+                    <div key={task.id} className="p-3 border rounded-lg hover:bg-accent transition-colors">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <h4 className="font-semibold text-sm">{task.name}</h4>
+                          <p className="text-xs text-muted-foreground mt-1">{task.description}</p>
+                        </div>
+                        <Badge variant="outline" className="ml-2">
+                          {task.estimatedHours}h
+                        </Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="border-2">
+            <CardHeader className="bg-gradient-to-r from-slate-50 to-gray-50 dark:from-slate-950 dark:to-gray-950">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-xl">Timesheet Entries</CardTitle>
+                  <CardDescription>Recent work entries and hours logged</CardDescription>
+                </div>
+                <Badge variant="outline" className="text-base px-4 py-2">
+                  <Clock className="mr-2 h-4 w-4" />
+                  {timesheetEntries.reduce((sum, e) => sum + e.hoursWorked, 0).toFixed(1)} hours total
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {timesheetEntries.length === 0 ? (
+                <div className="p-12 text-center text-muted-foreground">
+                  <Clock className="h-12 w-12 mx-auto mb-4 opacity-20" />
+                  <p>No timesheet entries yet</p>
+                  <p className="text-sm mt-2">Add your first entry above to start tracking</p>
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/50">
+                      <TableHead>Date</TableHead>
+                      <TableHead>Worker</TableHead>
+                      <TableHead>Task</TableHead>
+                      <TableHead className="text-center">Hours</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead className="text-center">Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {timesheetEntries.map((entry) => (
+                      <TableRow key={entry.id} className="hover:bg-muted/50">
+                        <TableCell className="font-medium">
+                          {new Date(entry.date).toLocaleDateString('en-US', { 
+                            weekday: 'short', 
+                            month: 'short', 
+                            day: 'numeric' 
+                          })}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <Users className="h-4 w-4 text-muted-foreground" />
+                            {entry.workerName}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="font-normal">
+                            {entry.taskName}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-center font-semibold">
+                          {entry.hoursWorked}h
+                        </TableCell>
+                        <TableCell className="max-w-[200px] truncate text-sm text-muted-foreground">
+                          {entry.description || '-'}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          <Badge 
+                            variant={
+                              entry.status === 'approved' ? 'default' : 
+                              entry.status === 'rejected' ? 'destructive' : 
+                              'secondary'
+                            }
+                          >
+                            {entry.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            {entry.status === 'pending' && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-8 text-green-600 hover:text-green-700 hover:bg-green-50"
+                                  onClick={() => handleUpdateStatus(entry.id, 'approved')}
+                                >
+                                  Approve
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-8 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                  onClick={() => handleUpdateStatus(entry.id, 'rejected')}
+                                >
+                                  Reject
+                                </Button>
+                              </>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8"
+                              onClick={() => handleDeleteEntry(entry.id)}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Summary Cards for Timesheet */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <Card className="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-950 dark:to-purple-900 border-2 border-purple-300">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm text-purple-700 dark:text-purple-300">Total Entries</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-purple-700 dark:text-purple-300">
+                  {timesheetEntries.length}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950 dark:to-blue-900 border-2 border-blue-300">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm text-blue-700 dark:text-blue-300">Total Hours</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-blue-700 dark:text-blue-300">
+                  {timesheetEntries.reduce((sum, e) => sum + e.hoursWorked, 0).toFixed(1)}h
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-950 dark:to-green-900 border-2 border-green-300">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm text-green-700 dark:text-green-300">Approved</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-green-700 dark:text-green-300">
+                  {timesheetEntries.filter(e => e.status === 'approved').length}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-950 dark:to-orange-900 border-2 border-orange-300">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm text-orange-700 dark:text-orange-300">Pending</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-orange-700 dark:text-orange-300">
+                  {timesheetEntries.filter(e => e.status === 'pending').length}
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </TabsContent>
 
